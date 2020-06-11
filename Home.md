@@ -21,4 +21,37 @@ declare variable $docs := ("aa-vv-supetarski.xml", "sisgor-g-prosopopeya.xml", "
 2. Create a database from the subset: [createCroALaDBfromsubset.xq](https://github.com/nevenjovanovic/croatiae-auctores-latini-textus/blob/master/scripts/xq/createCroALaDBfromsubset.xq)
 3. Create a list of words in the subset: [wordlist-from-subset-db.xq](https://github.com/nevenjovanovic/croatiae-auctores-latini-textus/blob/master/scripts/xq/wordlist-from-subset-db.xq)
 
+# Tokenize words and punctuation in original text (not metadata) of documents
 
+1. Inside the `TEI/text` node of the document, tokenize all text nodes, wrap words in `w` tag and punctuation in `pc`
+2. Skip all elements with `@ana="editorial"` attribute and attribute value
+3. Replace the original `TEI/text` node with the updated node
+4. Export the files into the subset-tokenized directory
+
+The tasks 1-3 are performed by the XQuery script [subset-tokenize-w-pc.xq](https://github.com/nevenjovanovic/croatiae-auctores-latini-textus/blob/master/scripts/xq/subset-tokenize-w-pc.xq). Task 4 is done by the script [subset-export-files.xq](https://github.com/nevenjovanovic/croatiae-auctores-latini-textus/blob/master/scripts/xq/subset-export-files.xq)
+
+The algorithm outlined above uses a recursive function to distinguish between `text()` nodes and others:
+
+```xquery
+declare function local:copy-nodes-filter-text($element) {
+  if ($element[@ana="editorial" or name()="g"]) then $element
+  else element { node-name($element) }
+             { $element/@*,
+               for $child in $element/node()
+                  return if (not($child/self::text()))
+                    then local:copy-nodes-filter-text($child)
+                    else for $c in tokenize($child, "\s+") return local:tokenize-words-pc($c)
+           }
+ };
+```
+The actual tokenization is done with the following function:
+
+```xquery
+
+declare function local:tokenize-words-pc($token){
+  for $part in analyze-string($token, '\w+')/*
+   return  if ($part/name()="fn:match") then element w { $part/string()}
+      else element pc { $part/string()}
+};
+```
+The analyze-string XQuery function is very important and useful.
