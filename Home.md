@@ -55,3 +55,56 @@ declare function local:tokenize-words-pc($token){
 };
 ```
 The analyze-string XQuery function is very important and useful.
+
+## Transform encoding for tokenization: the 'supplied' tag
+
+The problem: the `supplied` tag is used on several levels, to mark a whole word supplied by editors, or a part of the word (beginning, middle, end). When just a part of the word is marked as supplied, tokenization will split the word in its parts.
+
+The solution adopted for this project is to add a preparatory step and to remove the `supplied` tag from the subset documents.
+
+At the same time, we also used the `@scope` attribute to distinguish types of supplied text (with values "verbum" for the whole word, "incipit" for the beginning, "medium" for the middle, and "finis" for the end).
+
+The additional encoding is described in the TEI header:
+
+```xml
+
+<encodingDesc>
+    <tagsDecl resp="#NJ">
+        <namespace name="#benesa-d_epigr03_croala5095251.croala-lat1">
+            <tagUsage gi="supplied">With attribute @scope=verbum: a whole word is supplied.
+            With attribute @scope=incipit: beginning of the word is supplied.
+            With attribute @scope=medium: letters in the middle of the are supplied.
+            With attribute @scoep=finis: end of the word is supplied.
+            This description is important for word tokenization.</tagUsage>
+        </namespace>
+    </tagsDecl>
+</encodingDesc>
+
+```
+
+To remove the `supplied` tag, a new function is added to the [subset-tokenize-w-pc.xq](https://github.com/nevenjovanovic/croatiae-auctores-latini-textus/blob/master/scripts/xq/subset-tokenize-w-pc.xq) XQuery script (the function is modeled on the `local:copy-nodes-filter-text` described above):
+
+```xquery
+
+declare function local:copy-nodes-filter-supplied($element) {
+  if ($element[name()="supplied"]) then $element/text()
+  else element { node-name($element) }
+             { $element/@*,
+               for $child in $element/node()
+               return if (not($child/self::text()))
+                    then local:copy-nodes-filter-supplied($child)
+                    else for $c in tokenize($child, "\s+") return $c
+           }
+ };
+ 
+```
+
+The final XQuery now has two steps:
+
+```xquery
+
+for $xml_nodeset in db:open("croalatextussubset")//*:text
+return replace node $xml_nodeset with local:copy-nodes-filter-text(local:copy-nodes-filter-supplied($xml_nodeset))
+
+```
+
